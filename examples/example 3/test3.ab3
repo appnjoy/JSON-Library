@@ -1,0 +1,138 @@
+; XTRA
+; Embedded .xtra Header
+; 
+; General Info
+; -------------------------------------------------------
+; ExePath         = ""
+; ExeFile         = ""
+; CreateIcon      = 0
+; Residents       = ""
+; 
+; Compiler
+; -------------------------------------------------------
+; StringBuffer    = 10240
+; MakeSmallest    = 0
+; FuncOptimize    = 0
+; Version         = 0.0.0
+; NumberOfBuilds  = 34
+; 
+; Debugger
+; -------------------------------------------------------
+; CliArgs         = ""
+; StackSize       = 32768
+; RuntimeDebug    = 1
+; DebugInfo       = 0
+; CreateDbgFile   = 0
+; OverflowCheck   = 1
+; AssemblerCheck  = 0
+; InterruptCheck  = 1
+; AutoRun         = 1
+; 
+; Editor
+; -------------------------------------------------------
+; CursorLine      = 5
+; CursorColumn    = 18
+; LabelSearch     = ""
+; LabelRemark     = 0
+; LabelAll        = 0
+; LabelCase       = 0
+; LabelPosition   = 0
+; 
+; Blitz Objects
+; -------------------------------------------------------
+; Max File        = 5
+; Max GadgetList  = 5
+; Max Shape       = 100
+; Max Bank        = 5
+; Max MenuList    = 5
+; Max GTList      = 20
+; Max BitMap      = 10
+; Max Screen      = 5
+; Max IntuiFont   = 5
+; Max Window      = 20
+; Max Palette     = 32
+; Max BlitzFont   = 4
+; Max IconInfo    = 1
+; Max MUIObject   = 50
+; Max AsyncReq    = 4
+; Max Req-Lib     = 5
+; Max GTMenuList  = 5
+; Max Console     = 5
+; Max TCPSock     = 5
+; Max Tape        = 5
+; Max TagList     = 5
+; Max Database    = 16
+; Max Sound       = 10
+; Max MedModule   = 8
+; Max Buffer      = 10
+; Max Queue       = 10
+; Max Sprite      = 20
+; Max Module      = 5
+; Max Slice       = 10
+; Max Page        = 4
+; Max CopList     = 10
+; Max PTModule    = 5
+; Max Anim        = 10
+; Max NChunky     = 50
+; Max Chunky      = 20
+; Max Stencil     = 5
+; Max XBSound     = 10
+; /XTRA
+
+INCLUDE "//library/JSON_Lib_v1.0.ab3"
+
+NPrint ""
+NPrint "-------------   EXAMPLE 3  -------------"
+NPrint ""
+NPrint " JSON Library V1.0, by Carmelo Maiolino "
+NPrint ""
+NPrint " TEST: I/O and serialization            "
+NPrint "----------------------------------------"
+NPrint ""
+
+; Setup the static dimensions of the JSON
+JSON_Setup{16, 32}
+
+; Call it everytime you start a new parse operation
+JSON_Clear{}
+
+; Load and Parse from file using the library function
+; If it fails, LoadFile will display the error via JSON_ShowError{} (e.g. "File not found")
+root = JSON_LoadFile{"nested.json"}
+
+If root >= 0
+  NPrint "JSON loaded and parsed successfully."
+  NPrint ""
+
+  ; Show the serialized string in console for verification
+  ; If serialization fails (e.g. corrupted index), JSON_ShowError{} will notify us
+  full_json$ = JSON_Serialize{root, 0, 1}
+  
+  If full_json$ <> ""
+    NPrint "--- FULL JSON RE-GENERATED (PRETTY) ---"
+    NPrint full_json$
+    NPrint ""
+  Else
+    NPrint "SERIALIZATION ERROR: ", JSON_ShowError{}
+  End If
+
+  ; Save to file using the library function
+  ; If it fails (e.g. write-protected disk), the exact reason will be provided
+  If JSON_SaveFile{root, "exported_test.json", 0}
+    NPrint "Successfully saved JSON to 'exported_test.json'"
+  Else
+    NPrint "SAVE ERROR: ", JSON_ShowError{} 
+  End If
+
+Else
+  ; If LoadFile returns -1, print the reason for the failure
+  NPrint "LOADING ERROR: ", JSON_ShowError{} 
+End If
+
+NPrint ""
+NPrint "---------------------------------------"
+NPrint "Test finished. Press LMB to exit."
+MouseWait
+; Release Amiga Memory 
+JSON_Free{}
+End

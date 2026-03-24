@@ -1,0 +1,191 @@
+; XTRA
+; Embedded .xtra Header
+; 
+; General Info
+; -------------------------------------------------------
+; ExePath         = ""
+; ExeFile         = ""
+; CreateIcon      = 0
+; Residents       = ""
+; 
+; Compiler
+; -------------------------------------------------------
+; StringBuffer    = 10240
+; MakeSmallest    = 0
+; FuncOptimize    = 0
+; Version         = 0.0.0
+; NumberOfBuilds  = 63
+; 
+; Debugger
+; -------------------------------------------------------
+; CliArgs         = ""
+; StackSize       = 32768
+; RuntimeDebug    = 1
+; DebugInfo       = 0
+; CreateDbgFile   = 0
+; OverflowCheck   = 1
+; AssemblerCheck  = 0
+; InterruptCheck  = 1
+; AutoRun         = 1
+; 
+; Editor
+; -------------------------------------------------------
+; CursorLine      = 1
+; CursorColumn    = 12
+; LabelSearch     = ""
+; LabelRemark     = 0
+; LabelAll        = 0
+; LabelCase       = 0
+; LabelPosition   = 0
+; 
+; Blitz Objects
+; -------------------------------------------------------
+; Max File        = 5
+; Max GadgetList  = 5
+; Max Shape       = 100
+; Max Bank        = 5
+; Max MenuList    = 5
+; Max GTList      = 20
+; Max BitMap      = 10
+; Max Screen      = 5
+; Max IntuiFont   = 5
+; Max Window      = 20
+; Max Palette     = 32
+; Max BlitzFont   = 4
+; Max IconInfo    = 1
+; Max MUIObject   = 50
+; Max AsyncReq    = 4
+; Max Req-Lib     = 5
+; Max GTMenuList  = 5
+; Max Console     = 5
+; Max TCPSock     = 5
+; Max Tape        = 5
+; Max TagList     = 5
+; Max Database    = 16
+; Max Sound       = 10
+; Max MedModule   = 8
+; Max Buffer      = 10
+; Max Queue       = 10
+; Max Sprite      = 20
+; Max Module      = 5
+; Max Slice       = 10
+; Max Page        = 4
+; Max CopList     = 10
+; Max PTModule    = 5
+; Max Anim        = 10
+; Max NChunky     = 50
+; Max Chunky      = 20
+; Max Stencil     = 5
+; Max XBSound     = 10
+; /XTRA
+INCLUDE "//library/JSON_Lib_v1.0.ab3"
+
+NPrint ""
+NPrint "-------------   EXAMPLE 1  -------------"
+NPrint ""
+NPrint " JSON Library V1.0, by Carmelo Maiolino "
+NPrint ""
+NPrint " TEST: Full JSON extraction             "
+NPrint "----------------------------------------"
+NPrint ""
+
+; Setup the static dimension of the JSON
+JSON_Setup{16, 32}
+
+file_path$ = "nested.json"
+file_size.l = Exists(file_path$)
+
+If file_size.l > 0
+  json_buffer$ = SPACE$(file_size.l)
+  If ReadFile(0, file_path$)
+    ReadMem 0, &json_buffer$, file_size.l
+    CloseFile 0
+    
+    ; Call it everytime you start a new parse operation
+    JSON_Clear{}
+    
+    ; Buffer Parsing
+    root = JSON_Parse{json_buffer$}
+    
+    If root >= 0
+      ; --- TOP LEVEL DATA ---
+      product$ = JSON_String{JSON_ObjFind{root, "product"}}
+      year     = JSON_Int{JSON_ObjFind{root, "year"}}
+      avail    = JSON_Bool{JSON_ObjFind{root, "available"}}
+      price.f  = JSON_Float{JSON_ObjFind{root, "original_price"}}
+      
+      NPrint "PRODUCT: ", product$
+      NPrint "YEAR   : ", year
+      NPrint "AVAIL  : ", FormatBool{avail}
+      NPrint "PRICE  : ", FormatFloat{price.f}
+      NPrint ""
+
+      ; --- LEVEL 2: hardware_specs ---
+      idx_specs = JSON_ObjFind{root, "hardware_specs"}
+      If idx_specs >= 0
+        cpu$   = JSON_String{JSON_ObjFind{idx_specs, "cpu"}}
+        ram.f  = JSON_Float{JSON_ObjFind{idx_specs, "ram_mb"}}
+        kick$  = JSON_String{JSON_ObjFind{idx_specs, "kickstart"}}
+        
+        NPrint "HARDWARE SPECS:"
+        NPrint " - CPU      : ", cpu$
+        NPrint " - RAM      : ", FormatFloat{ram.f}, " MB"
+        NPrint " - KICKSTART: ", kick$
+        
+        ; --- LEVEL 3: manufacturing ---
+        idx_mfg = JSON_ObjFind{idx_specs, "manufacturing"}
+        If idx_mfg >= 0
+          factory$ = JSON_String{JSON_ObjFind{idx_mfg, "factory"}}
+          rev$     = JSON_String{JSON_ObjFind{idx_mfg, "revision"}}
+          chips$   = JSON_String{JSON_ObjFind{idx_mfg, "custom_chips"}}
+          
+          NPrint " - FACTORY  : ", factory$
+          NPrint " - REVISION : ", rev$
+          NPrint " - CHIPSET  : ", chips$
+        End If
+      End If
+      NPrint ""
+
+      ; --- ARRAY: accessories ---
+      idx_arr = JSON_ObjFind{root, "accessories"}
+      If idx_arr >= 0
+        count = JSON_ArrLen{idx_arr}
+        NPrint "ACCESSORIES (", count, " items):"
+        
+        For i = 0 To count - 1
+          item_idx = JSON_ArrGet{idx_arr, i}
+          t = JSON_Type{item_idx}
+          
+          If t = #JSON_STR  ; String
+            NPrint " [", i, "] ", JSON_String{item_idx}
+          Else
+            If t = #JSON_NULL  ; Null
+              NPrint " [", i, "] (empty/null)"
+            End If
+          End If
+        Next
+      End If
+      NPrint ""
+
+      ; --- NULL FIELD: notes ---
+      idx_notes = JSON_ObjFind{root, "notes"}
+      If JSON_Type{idx_notes} =  #JSON_NULL
+        NPrint "NOTES: Field exists but is NULL."
+      End If
+
+    Else
+      NPrint "ERROR: Parsing failed."
+    End If
+  Else
+    NPrint "ERROR: Could not open file."
+  End If
+Else
+  NPrint "ERROR: File not found."
+End If
+
+NPrint ""
+NPrint "---------------------------------------"
+MouseWait
+; Release Amiga Memory 
+JSON_Free{}
+End

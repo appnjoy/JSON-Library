@@ -1,0 +1,185 @@
+; XTRA
+; Embedded .xtra Header
+; 
+; General Info
+; -------------------------------------------------------
+; ExePath         = ""
+; ExeFile         = ""
+; CreateIcon      = 0
+; Residents       = ""
+; 
+; Compiler
+; -------------------------------------------------------
+; StringBuffer    = 10240
+; MakeSmallest    = 0
+; FuncOptimize    = 0
+; Version         = 0.0.0
+; NumberOfBuilds  = 62
+; 
+; Debugger
+; -------------------------------------------------------
+; CliArgs         = ""
+; StackSize       = 32768
+; RuntimeDebug    = 1
+; DebugInfo       = 0
+; CreateDbgFile   = 0
+; OverflowCheck   = 1
+; AssemblerCheck  = 0
+; InterruptCheck  = 1
+; AutoRun         = 1
+; 
+; Editor
+; -------------------------------------------------------
+; CursorLine      = 5
+; CursorColumn    = 18
+; LabelSearch     = ""
+; LabelRemark     = 0
+; LabelAll        = 0
+; LabelCase       = 0
+; LabelPosition   = 0
+; 
+; Blitz Objects
+; -------------------------------------------------------
+; Max File        = 5
+; Max GadgetList  = 5
+; Max Shape       = 100
+; Max Bank        = 5
+; Max MenuList    = 5
+; Max GTList      = 20
+; Max BitMap      = 10
+; Max Screen      = 5
+; Max IntuiFont   = 5
+; Max Window      = 20
+; Max Palette     = 32
+; Max BlitzFont   = 4
+; Max IconInfo    = 1
+; Max MUIObject   = 50
+; Max AsyncReq    = 4
+; Max Req-Lib     = 5
+; Max GTMenuList  = 5
+; Max Console     = 5
+; Max TCPSock     = 5
+; Max Tape        = 5
+; Max TagList     = 5
+; Max Database    = 16
+; Max Sound       = 10
+; Max MedModule   = 8
+; Max Buffer      = 10
+; Max Queue       = 10
+; Max Sprite      = 20
+; Max Module      = 5
+; Max Slice       = 10
+; Max Page        = 4
+; Max CopList     = 10
+; Max PTModule    = 5
+; Max Anim        = 10
+; Max NChunky     = 50
+; Max Chunky      = 20
+; Max Stencil     = 5
+; Max XBSound     = 10
+; /XTRA
+
+INCLUDE "//library/JSON_Lib_v1.0.ab3"
+
+NPrint ""
+NPrint "-------------   EXAMPLE 8  -------------"
+NPrint ""
+NPrint " JSON Library V1.0, by Carmelo Maiolino "
+NPrint ""
+NPrint " TEST: JSON item count & JSON key-value "
+NPrint "----------------------------------------"
+NPrint ""
+
+; Initialize JSON memory structures
+JSON_Setup{16, 32}
+
+; Call it everytime you start a new parse operation
+JSON_Clear{}
+
+; Load the external JSON file
+root = JSON_LoadFile{"nested.json"}
+
+If root >= 0
+  NPrint "JSON loaded successfully."
+  NPrint "---------------------------------------"
+
+  ; COUNT AND ITERATE THROUGH ROOT OBJECT
+  ; JSON_Count returns -1 if the index is not an object or an array
+  num_keys = JSON_Count{root}
+  
+  If num_keys >= 0
+    NPrint "Found ", num_keys, " keys in Root Object:"
+    NPrint "---------------------------------------"
+
+    For i = 0 To num_keys - 1
+      key_name$ = JSON_ObjKey{root, i}
+      val_idx   = JSON_ObjVal{root, i}
+      
+      If val_idx >= 0
+        v_type = JSON_Type{val_idx}
+        
+        ; Handle all JSON types for the Root Object display
+        Select v_type
+          Case 0 : NPrint " [", i, "] ", key_name$, " : ", JSON_String{val_idx}
+          Case 1 : NPrint " [", i, "] ", key_name$, " : ", Str$(JSON_Int{val_idx})
+          Case 2 : NPrint " [", i, "] ", key_name$, " : {Object}"
+          Case 3 : NPrint " [", i, "] ", key_name$, " : [Array]"
+          Case 4 
+            If JSON_Bool{val_idx} = 1 Then NPrint " [", i, "] ", key_name$, " : true" Else NPrint " [", i, "] ", key_name$, " : false"
+          Case 5 : NPrint " [", i, "] ", key_name$, " : null"
+        End Select
+      Else
+        NPrint " [", i, "] ERROR: ", JSON_ShowError{}
+      End If
+    Next
+  Else
+    NPrint "COUNT ERROR: ", JSON_ShowError{} 
+  End If
+
+  NPrint "---------------------------------------"
+
+  ; DIVE INTO THE 'accessories' ARRAY
+  arr_idx = JSON_Path{root, "accessories"}
+  
+  If arr_idx >= 0 AND JSON_Type{arr_idx} = 3
+    num_elements = JSON_Count{arr_idx}
+    NPrint "Array 'accessories' found with ", num_elements, " items:"
+    
+    For j = 0 To num_elements - 1
+      item = JSON_ArrGet{arr_idx, j}
+      
+      If item >= 0
+        t = JSON_Type{item}
+        Select t
+          Case #JSON_STR  ; String
+            NPrint "   Accessories [", j, "]: ", JSON_String{item}
+          Case #JSON_NULL ; Null
+            NPrint "   Accessories [", j, "]: null"
+          Default
+            NPrint "   Accessories [", j, "]: (Other type: ", t, ")"
+        End Select
+      Else
+        NPrint "   Accessories [", j, "] ERROR: ", JSON_ShowError{} 
+      End If
+    Next
+  Else
+    ; If arr_idx is -1, check if it does not exist or if there is a path error
+    If arr_idx < 0 AND jsonError$ <> ""
+      NPrint "PATH ERROR: ", JSON_ShowError{} 
+    Else
+      NPrint "Note: 'accessories' array not found or invalid type."
+    End If
+  End If
+
+Else
+  ; Critical error: missing file or corrupted JSON
+  NPrint "CRITICAL ERROR: ", JSON_ShowError{} 
+End If
+
+NPrint "---------------------------------------"
+NPrint "Test finished. Press LMB to exit."
+MouseWait
+
+; Release Amiga Memory 
+JSON_Free{}
+End

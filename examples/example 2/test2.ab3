@@ -1,0 +1,205 @@
+; XTRA
+; Embedded .xtra Header
+; 
+; General Info
+; -------------------------------------------------------
+; ExePath         = ""
+; ExeFile         = ""
+; CreateIcon      = 0
+; Residents       = ""
+; 
+; Compiler
+; -------------------------------------------------------
+; StringBuffer    = 10240
+; MakeSmallest    = 0
+; FuncOptimize    = 0
+; Version         = 0.0.0
+; NumberOfBuilds  = 42
+; 
+; Debugger
+; -------------------------------------------------------
+; CliArgs         = ""
+; StackSize       = 32768
+; RuntimeDebug    = 1
+; DebugInfo       = 0
+; CreateDbgFile   = 0
+; OverflowCheck   = 1
+; AssemblerCheck  = 0
+; InterruptCheck  = 1
+; AutoRun         = 1
+; 
+; Editor
+; -------------------------------------------------------
+; CursorLine      = 41
+; CursorColumn    = 44
+; LabelSearch     = ""
+; LabelRemark     = 0
+; LabelAll        = 0
+; LabelCase       = 0
+; LabelPosition   = 0
+; 
+; Blitz Objects
+; -------------------------------------------------------
+; Max File        = 5
+; Max GadgetList  = 5
+; Max Shape       = 100
+; Max Bank        = 5
+; Max MenuList    = 5
+; Max GTList      = 20
+; Max BitMap      = 10
+; Max Screen      = 5
+; Max IntuiFont   = 5
+; Max Window      = 20
+; Max Palette     = 32
+; Max BlitzFont   = 4
+; Max IconInfo    = 1
+; Max MUIObject   = 50
+; Max AsyncReq    = 4
+; Max Req-Lib     = 5
+; Max GTMenuList  = 5
+; Max Console     = 5
+; Max TCPSock     = 5
+; Max Tape        = 5
+; Max TagList     = 5
+; Max Database    = 16
+; Max Sound       = 10
+; Max MedModule   = 8
+; Max Buffer      = 10
+; Max Queue       = 10
+; Max Sprite      = 20
+; Max Module      = 5
+; Max Slice       = 10
+; Max Page        = 4
+; Max CopList     = 10
+; Max PTModule    = 5
+; Max Anim        = 10
+; Max NChunky     = 50
+; Max Chunky      = 20
+; Max Stencil     = 5
+; Max XBSound     = 10
+; /XTRA
+
+INCLUDE "//library/JSON_Lib_v1.0.ab3"
+
+NPrint ""
+NPrint "-------------   EXAMPLE 2  -------------"
+NPrint ""
+NPrint " JSON Library V1.0, by Carmelo Maiolino "
+NPrint ""
+NPrint " TEST: Path walking                     "
+NPrint "----------------------------------------"
+NPrint ""
+
+; Setup the static dimension of the JSON
+JSON_Setup{16, 32}
+
+; File configuration
+file_path$ = "nested.json"
+file_size.l = Exists(file_path$)
+
+If file_size.l > 0
+  ; 1. Allocate buffer and load the file
+  json_buffer$ = SPACE$(file_size.l)
+  If ReadFile(0, file_path$)
+    ReadMem 0, &json_buffer$, file_size.l
+    CloseFile 0
+    
+    NPrint "File loaded: ", file_size.l, " bytes."
+    NPrint "Parsing in progress..."
+    NPrint ""
+    
+    ; Call it everytime you start a new parse operation
+    JSON_Clear{}
+
+    ; 2. Parse JSON
+    root = JSON_Parse{json_buffer$}
+    
+    If root >= 0
+      
+      ; --- ROOT LEVEL DATA EXTRACTION ---
+      ; Use temporary variables for indices to allow for error checking
+      idx_prod = JSON_Path{root, "product"}
+      If idx_prod >= 0 Then NPrint "PRODUCT : ", JSON_String{idx_prod} Else NPrint "PROD ERR: ", JSON_ShowError{}
+      
+      idx_year = JSON_Path{root, "year"}
+      If idx_year > = 0 Then NPrint "YEAR    : ", JSON_Int{idx_year} Else NPrint "YEAR ERR: ", JSON_ShowError{}
+      
+      idx_avail = JSON_Path{root, "available"}
+      If idx_avail > = 0 Then NPrint "AVAIL   : ", JSON_Bool{idx_avail} Else NPrint "AVAIL ERR: ", JSON_ShowError{} 
+      
+      idx_price = JSON_Path{root, "original_price"}
+      If idx_price > = 0 Then NPrint "PRICE   : ", FormatFloat{JSON_Float{idx_price}} Else NPrint "PRICE ERR: ", JSON_ShowError{}
+      
+      NPrint ""
+
+      ; --- LEVEL 2 & 3 EXTRACTION (PATH WALKING) ---
+      NPrint "HARDWARE & MANUFACTURING SPECS:"
+      
+      ; Testing complex paths
+      idx_kick = JSON_Path{root, "hardware_specs/kickstart"}
+      If idx_kick >= 0 Then NPrint " - KICKSTART: ", JSON_String{idx_kick} Else NPrint " - KICK ERR : ", JSON_ShowError{}
+      
+      idx_cpu = JSON_Path{root, "hardware_specs/cpu"}
+      If idx_cpu >= 0 Then NPrint " - CPU      : ", JSON_String{idx_cpu} Else NPrint " - CPU ERR  : ", JSON_ShowError{} 
+      
+      idx_fact = JSON_Path{root, "hardware_specs/manufacturing/factory"}
+      If idx_fact >= 0 Then NPrint " - FACTORY  : ", JSON_String{idx_fact} Else NPrint " - FACT ERR : ", JSON_ShowError{}
+      
+      idx_rev = JSON_Path{root, "hardware_specs/manufacturing/revision"}
+      If idx_rev >= 0 Then NPrint " - REVISION : ", JSON_String{idx_rev} Else NPrint " - REV ERR  : ", JSON_ShowError{} 
+      
+      idx_chips = JSON_Path{root, "hardware_specs/manufacturing/custom_chips"}
+      If idx_chips >= 0 Then NPrint " - CHIPSET  : ", JSON_String{idx_chips} Else NPrint " - CHIP ERR : ", JSON_ShowError{}
+      
+      NPrint ""
+
+      ; --- ARRAY HANDLING: accessories ---
+      idx_arr = JSON_Path{root, "accessories"}
+      
+      If idx_arr >= 0
+        count = JSON_ArrLen{idx_arr}
+        NPrint "ACCESSORIES (", count, " items found):"
+        
+        For i = 0 To count - 1
+          item_idx = JSON_ArrGet{idx_arr, i}
+          If item_idx >= 0
+            obj_type = JSON_Type{item_idx}
+            If obj_type = #JSON_STR Then NPrint " [", i, "] ", JSON_String{item_idx}
+            If obj_type = #JSON_NULL Then NPrint " [", i, "] (Item is NULL/Empty)"
+          Else
+            NPrint " [", i, "] ERR: ", JSON_ShowError{}
+          End If
+        Next
+      Else
+        NPrint "ARRAY ERROR: ", JSON_ShowError{}
+      End If
+      NPrint ""
+
+      ; --- NULL FIELD CHECK: notes ---
+      idx_notes = JSON_Path{root, "notes"}
+      If idx_notes >= 0
+        If JSON_Type{idx_notes} = #JSON_NULL
+          NPrint "NOTES: The 'notes' field is explicitly set to NULL."
+        End If
+      Else
+        NPrint "NOTES ERROR: ", JSON_ShowError{} 
+      End If
+
+    Else
+      ; Capture syntax errors here (e.g. missing curly brace)
+      NPrint "PARSING ERROR: ", JSON_ShowError{}
+    End If
+  Else
+    NPrint "ERROR: File access denied."
+  End If
+Else
+  NPrint "ERROR: File '", file_path$, "' not found."
+End If
+
+NPrint ""
+NPrint "---------------------------------------"
+NPrint "Test finished. Press LMB to exit."
+MouseWait
+; Release Amiga Memory 
+JSON_Free{}
+End

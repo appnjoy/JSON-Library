@@ -1,0 +1,181 @@
+; XTRA
+; Embedded .xtra Header
+; 
+; General Info
+; -------------------------------------------------------
+; ExePath         = ""
+; ExeFile         = ""
+; CreateIcon      = 0
+; Residents       = ""
+; 
+; Compiler
+; -------------------------------------------------------
+; StringBuffer    = 10240
+; MakeSmallest    = 0
+; FuncOptimize    = 0
+; Version         = 0.0.0
+; NumberOfBuilds  = 42
+; 
+; Debugger
+; -------------------------------------------------------
+; CliArgs         = ""
+; StackSize       = 32768
+; RuntimeDebug    = 1
+; DebugInfo       = 0
+; CreateDbgFile   = 0
+; OverflowCheck   = 1
+; AssemblerCheck  = 0
+; InterruptCheck  = 1
+; AutoRun         = 1
+; 
+; Editor
+; -------------------------------------------------------
+; CursorLine      = 36
+; CursorColumn    = 57
+; LabelSearch     = ""
+; LabelRemark     = 0
+; LabelAll        = 0
+; LabelCase       = 0
+; LabelPosition   = 0
+; 
+; Blitz Objects
+; -------------------------------------------------------
+; Max File        = 5
+; Max GadgetList  = 5
+; Max Shape       = 100
+; Max Bank        = 5
+; Max MenuList    = 5
+; Max GTList      = 20
+; Max BitMap      = 10
+; Max Screen      = 5
+; Max IntuiFont   = 5
+; Max Window      = 20
+; Max Palette     = 32
+; Max BlitzFont   = 4
+; Max IconInfo    = 1
+; Max MUIObject   = 50
+; Max AsyncReq    = 4
+; Max Req-Lib     = 5
+; Max GTMenuList  = 5
+; Max Console     = 5
+; Max TCPSock     = 5
+; Max Tape        = 5
+; Max TagList     = 5
+; Max Database    = 16
+; Max Sound       = 10
+; Max MedModule   = 8
+; Max Buffer      = 10
+; Max Queue       = 10
+; Max Sprite      = 20
+; Max Module      = 5
+; Max Slice       = 10
+; Max Page        = 4
+; Max CopList     = 10
+; Max PTModule    = 5
+; Max Anim        = 10
+; Max NChunky     = 50
+; Max Chunky      = 20
+; Max Stencil     = 5
+; Max XBSound     = 10
+; /XTRA
+
+INCLUDE "//library/JSON_Lib_v1.0.ab3"
+
+NPrint ""
+NPrint "-------------   EXAMPLE 4  -------------"
+NPrint ""
+NPrint " JSON Library V1.0, by Carmelo Maiolino "
+NPrint ""
+NPrint " TEST: JSON Editing                     "
+NPrint "----------------------------------------"
+NPrint ""
+
+; Setup initial dimensions
+JSON_Setup{16, 32}
+
+; Call it everytime you start a new parse operation
+JSON_Clear{}
+
+; Load and Parse from file
+root = JSON_LoadFile{"nested.json"}
+
+If root >= 0
+  ; Show original values before editing
+  idx_orig_prod = JSON_Path{root, "product"}
+  idx_orig_price = JSON_Path{root, "original_price"}
+  
+  If idx_orig_prod >= 0 Then NPrint "Original Product: ", JSON_String{idx_orig_prod}
+  If idx_orig_price >= 0 Then NPrint "Original Price  : ", FormatFloat{JSON_Float{idx_orig_price}}
+  NPrint "---------------------------------------"
+
+  ; USE SETTERS TO MODIFY DATA IN MEMORY
+  
+  ; Update String con controllo errore
+  idx_prod = JSON_Path{root, "product"}
+  If idx_prod >= 0 
+    JSON_SetString{idx_prod, "Amiga 4000 Tower Edition"}
+    If jsonError$ <> "" Then NPrint "SET STRING ERR: ", JSON_ShowError{} 
+  Else
+    NPrint "PATH ERR (product): ", JSON_ShowError{} 
+  End If
+  
+  ; Update Integer
+  idx_year = JSON_Path{root, "year"}
+  If idx_year >= 0 
+    JSON_SetInt{idx_year, 1994}
+    If jsonError$ <> "" Then NPrint "SET INT ERR: ", JSON_ShowError{} 
+  Else
+    NPrint "PATH ERR (year): ", JSON_ShowError{} 
+  End If
+  
+  ; Update Float (Price)
+  idx_price = JSON_Path{root, "original_price"}
+  If idx_price >= 0 
+    JSON_SetFloat{idx_price, 1299.50}
+    If jsonError$ = ""
+      NPrint "Price updated to: 1299.50"
+    Else
+      NPrint "SET FLOAT ERR: ", JSON_ShowError{} 
+    End If
+  Else
+    NPrint "PATH ERR (price): ", JSON_ShowError{} 
+  End If
+
+  ; Update to NULL (Notes)
+  idx_notes = JSON_Path{root, "notes"}
+  If idx_notes >= 0
+    JSON_SetNull{idx_notes}
+    If jsonError$ = ""
+      NPrint "Notes have been set to null."
+    Else
+      NPrint "SET NULL ERR: ", JSON_ShowError{} 
+    End If
+  Else
+    NPrint "PATH ERR (notes): ", JSON_ShowError{} 
+  End If
+
+  NPrint "---------------------------------------"
+
+  ; 3. SERIALIZE AND SAVE
+  If JSON_SaveFile{root, "modified_output.json", 1}
+    NPrint "SUCCESS: 'modified_output.json' has been saved."
+    NPrint "---------------------------------------"
+    ; Print the new structure to console
+    new_json$ = JSON_Serialize{root, 0, 1}
+    If new_json$ <> "" Then NPrint new_json$ Else NPrint "SERIALIZE ERR: ", JSON_ShowError{} 
+  Else
+    NPrint "SAVE ERROR: Could not write file. Reason: ", JSON_ShowError{} 
+  End If
+
+Else
+  ; Print error
+  NPrint "LOADING/PARSING ERROR: ", JSON_ShowError{} 
+End If
+
+NPrint ""
+NPrint "---------------------------------------"
+NPrint "Test finished. Press LMB to exit."
+MouseWait
+; Release Amiga Memory 
+JSON_Free{}
+End

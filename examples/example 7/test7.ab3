@@ -1,0 +1,174 @@
+; XTRA
+; Embedded .xtra Header
+; 
+; General Info
+; -------------------------------------------------------
+; ExePath         = ""
+; ExeFile         = ""
+; CreateIcon      = 0
+; Residents       = ""
+; 
+; Compiler
+; -------------------------------------------------------
+; StringBuffer    = 10240
+; MakeSmallest    = 0
+; FuncOptimize    = 0
+; Version         = 0.0.0
+; NumberOfBuilds  = 61
+; 
+; Debugger
+; -------------------------------------------------------
+; CliArgs         = ""
+; StackSize       = 32768
+; RuntimeDebug    = 1
+; DebugInfo       = 0
+; CreateDbgFile   = 0
+; OverflowCheck   = 1
+; AssemblerCheck  = 0
+; InterruptCheck  = 1
+; AutoRun         = 1
+; 
+; Editor
+; -------------------------------------------------------
+; CursorLine      = 90
+; CursorColumn    = 4
+; LabelSearch     = ""
+; LabelRemark     = 0
+; LabelAll        = 0
+; LabelCase       = 0
+; LabelPosition   = 0
+; 
+; Blitz Objects
+; -------------------------------------------------------
+; Max File        = 5
+; Max GadgetList  = 5
+; Max Shape       = 100
+; Max Bank        = 5
+; Max MenuList    = 5
+; Max GTList      = 20
+; Max BitMap      = 10
+; Max Screen      = 5
+; Max IntuiFont   = 5
+; Max Window      = 20
+; Max Palette     = 32
+; Max BlitzFont   = 4
+; Max IconInfo    = 1
+; Max MUIObject   = 50
+; Max AsyncReq    = 4
+; Max Req-Lib     = 5
+; Max GTMenuList  = 5
+; Max Console     = 5
+; Max TCPSock     = 5
+; Max Tape        = 5
+; Max TagList     = 5
+; Max Database    = 16
+; Max Sound       = 10
+; Max MedModule   = 8
+; Max Buffer      = 10
+; Max Queue       = 10
+; Max Sprite      = 20
+; Max Module      = 5
+; Max Slice       = 10
+; Max Page        = 4
+; Max CopList     = 10
+; Max PTModule    = 5
+; Max Anim        = 10
+; Max NChunky     = 50
+; Max Chunky      = 20
+; Max Stencil     = 5
+; Max XBSound     = 10
+; /XTRA
+
+; This test verifies that strings containing quotes, backslashes, and 
+; control characters (\n, \t) are correctly handled in memory.
+; Ensure the path to your library is correct for your system
+INCLUDE "//library/JSON_Lib_v1.0.ab3"
+
+NPrint ""
+NPrint "-------------   EXAMPLE 7  -------------"
+NPrint ""
+NPrint " JSON Library V1.0, by Carmelo Maiolino "
+NPrint ""
+NPrint " TEST: JSON String Unescape             "
+NPrint "----------------------------------------"
+NPrint ""
+
+; SETUP & INITIALIZATION
+; Profile: Balanced (A500 style - 16 keys, 32 array elements)
+JSON_Setup{16, 32}
+
+file_name$ = "test_escape.json"
+
+; Reset internal library counters and error strings before a new session
+JSON_Clear{}
+
+; LOAD AND PARSE THE FILE
+root = JSON_LoadFile{file_name$}
+
+If root >= 0
+  NPrint "JSON loaded successfully!"
+  NPrint "---------------------------------------"
+  
+  ; SERIALIZED OUTPUT (PRETTY PRINT) ---
+  NPrint "PRETTY PRINT OUTPUT (Serialized):"
+  full_json$ = JSON_Serialize{root, 0, 1}
+  
+  If full_json$ <> ""
+    NPrint full_json$
+  Else
+    NPrint "SERIALIZATION ERROR: ", JSON_ShowError{} 
+  End If
+  NPrint "---------------------------------------"
+  
+  ; RAW DATA IN MEMORY (UNESCAPED) ---
+  NPrint "RAW DATA IN MEMORY (Unescaped):"
+  
+  idx_title = JSON_Path{root, "title"}
+  idx_path  = JSON_Path{root, "path"}
+  idx_notes = JSON_Path{root, "notes"}
+  idx_quote = JSON_Path{root, "quote"}
+
+  If idx_title >= 0
+    NPrint "Title : ", JSON_String{idx_title}
+  End If
+
+  If idx_path >= 0
+    NPrint "Path  : ", JSON_String{idx_path}
+  End If
+
+  If idx_notes >= 0 
+    NPrint "Notes : "
+    notes$ = JSON_String{idx_notes}
+    If notes$ <> "" Then NPrint notes$
+  End If
+  
+  If idx_quote >= 0
+    NPrint "Quote : ", JSON_String{idx_quote}
+  End If
+
+  NPrint "---------------------------------------"
+  
+  
+  ; AUTOMATIC OBJECT SCAN ---
+  NPrint "AUTOMATIC KEY SCAN:"
+  num_keys = JSON_Count{root}
+  
+  For i = 0 To num_keys - 1
+    key_name$ = JSON_ObjKey{root, i}
+    val_id    = JSON_ObjVal{root, i}
+    NPrint "Key [", i, "]: ", key_name$, " | Type: ", JSON_Type{val_id}
+  Next
+
+Else
+  NPrint "ERROR: Could not load or parse JSON."
+  If jsonError$ <> "" Then NPrint "Reason: ", JSON_ShowError{} 
+End If
+
+NPrint ""
+NPrint "---------------------------------------"
+NPrint "Test finished. Press LMB to exit."
+MouseWait
+
+; FINAL CLEANUP
+JSON_Free{}
+End

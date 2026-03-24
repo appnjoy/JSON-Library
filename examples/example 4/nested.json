@@ -1,0 +1,22 @@
+{
+  "product": "Amiga 1200",
+  "year": 1992,
+  "available": true,
+  "original_price": 399.99,
+  "hardware_specs": {
+    "cpu": "68EC020",
+    "ram_mb": 2.0,
+    "kickstart": "3.0",
+    "manufacturing": {
+      "factory": "Commodore Philippines",
+      "revision": "1.D.4",
+      "custom_chips": "AGA"
+    }
+  },
+  "accessories": [
+    "Mouse",
+    "Power Supply",
+    null
+  ],
+  "notes": "This is a note"
+}

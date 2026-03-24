@@ -1,0 +1,899 @@
+; XTRA
+; Embedded .xtra Header
+; 
+; General Info
+; -------------------------------------------------------
+; ExePath         = ""
+; ExeFile         = ""
+; CreateIcon      = 0
+; Residents       = ""
+; 
+; Compiler
+; -------------------------------------------------------
+; StringBuffer    = 10240
+; MakeSmallest    = 0
+; FuncOptimize    = 0
+; Version         = 0.0.0
+; NumberOfBuilds  = 0
+; 
+; Debugger
+; -------------------------------------------------------
+; CliArgs         = ""
+; StackSize       = 8191
+; RuntimeDebug    = 1
+; DebugInfo       = 0
+; CreateDbgFile   = 0
+; OverflowCheck   = 1
+; AssemblerCheck  = 0
+; InterruptCheck  = 1
+; AutoRun         = 1
+; 
+; Editor
+; -------------------------------------------------------
+; CursorLine      = 792
+; CursorColumn    = 31
+; LabelSearch     = ""
+; LabelRemark     = 0
+; LabelAll        = 0
+; LabelCase       = 0
+; LabelPosition   = 0
+; 
+; Blitz Objects
+; -------------------------------------------------------
+; Max File        = 5
+; Max GadgetList  = 5
+; Max Shape       = 100
+; Max Bank        = 5
+; Max MenuList    = 5
+; Max GTList      = 20
+; Max BitMap      = 10
+; Max Screen      = 5
+; Max IntuiFont   = 5
+; Max Window      = 20
+; Max Palette     = 32
+; Max BlitzFont   = 4
+; Max IconInfo    = 1
+; Max MUIObject   = 50
+; Max AsyncReq    = 4
+; Max Req-Lib     = 5
+; Max GTMenuList  = 5
+; Max Console     = 5
+; Max TCPSock     = 5
+; Max Tape        = 5
+; Max TagList     = 5
+; Max Database    = 16
+; Max Sound       = 10
+; Max MedModule   = 8
+; Max Buffer      = 10
+; Max Queue       = 10
+; Max Sprite      = 20
+; Max Module      = 5
+; Max Slice       = 10
+; Max Page        = 4
+; Max CopList     = 10
+; Max PTModule    = 5
+; Max Anim        = 10
+; Max NChunky     = 50
+; Max Chunky      = 20
+; Max Stencil     = 5
+; Max XBSound     = 10
+; /XTRA
+; ============================================================================
+; JSON LIBRARY - v1.0
+; Developed by Carmelo Maiolino, Copyright 2026
+;
+; A lightweight, fast, and memory-efficient JSON parser and generator 
+; specifically optimized for Motorola 68000 CPUs and Amiga hardware. 
+; ============================================================================
+
+; ---  TYPE CONSTANTS ---
+#JSON_STR    = 0
+#JSON_NUM    = 1
+#JSON_OBJ    = 2
+#JSON_ARR    = 3
+#JSON_BOOL   = 4
+#JSON_NULL   = 5
+
+
+; ---  GLOBAL CONFIGURATION ---
+maxKeysPerObj    = 32
+maxElemsPerArr   = 64
+currentMaxEidx   = 0
+jsonError$ = ""
+
+; Initial array declarations (size 0, will be expanded immediately)
+Dim elemType(0), elemStrIdx(0), elemBool(0), elemObjIdx(0), elemArrIdx(0)
+Dim elemNumInt(0), elemNumFloat(0), objCount(0), arrCount(0), jsonStrings$(0)
+Dim objKeyIdx(0, 0), objValIdx(0, 0), arrElemIdx(0, 0)
+
+; ---  MEMORY MANAGEMENT ---
+
+; Internal function to resize all arrays when limits are reached
+Statement JSON_CheckSize{required}
+  SHARED currentMaxEidx, maxKeysPerObj, maxElemsPerArr
+  SHARED elemType(), elemStrIdx(), elemBool(), elemObjIdx(), elemArrIdx()
+  SHARED elemNumInt(), elemNumFloat(), objKeyIdx(), objValIdx(), objCount()
+  SHARED arrElemIdx(), arrCount(), jsonStrings$()
+
+  If required >= currentMaxEidx
+    currentMaxEidx = required + 128
+    ; Dynamic expansion while keeping existing data
+    Dim KEEP elemType(currentMaxEidx), elemStrIdx(currentMaxEidx)
+    Dim KEEP elemBool(currentMaxEidx), elemObjIdx(currentMaxEidx)
+    Dim KEEP elemArrIdx(currentMaxEidx), elemNumInt(currentMaxEidx)
+    Dim KEEP elemNumFloat(currentMaxEidx)
+    Dim KEEP objCount(currentMaxEidx), arrCount(currentMaxEidx)
+    Dim KEEP jsonStrings$(currentMaxEidx)
+    ; Two-dimensional matrices (width set by JSON_Setup)
+    Dim KEEP objKeyIdx(currentMaxEidx, maxKeysPerObj)
+    Dim KEEP objValIdx(currentMaxEidx, maxKeysPerObj)
+    Dim KEEP arrElemIdx(currentMaxEidx, maxElemsPerArr)
+  End If
+End Statement
+
+; -----------------------------------------------------------------------------
+; JSON_Setup{max_keys, max_elements}
+; -----------------------------------------------------------------------------
+; DEFINITIONS:
+;   max_keys     - Max "key":value pairs allowed inside each { } object.
+;   max_elements - Max items (values) allowed inside each [ ] array.
+;
+; MEMORY USAGE & PROFILES:
+;   - JSON_Setup{16, 32}  -> Low RAM (~40KB base). 
+;     Best for A500 (1MB). Limited width/lists, maximum Chip RAM saved.
+;
+;   - JSON_Setup{32, 64}  -> Balanced (~85KB base). 
+;     Standard for A1200. Handles most typical JSON responses.
+;
+;   - JSON_Setup{64, 128} -> High RAM (~180KB+ base). 
+;     Requires Fast RAM. For complex data or very long lists.
+;
+; IMPORTANT: Call ONCE at the very start of your program to lock dimensions.
+; -----------------------------------------------------------------------------
+Statement JSON_Setup{keys, arrs}
+  SHARED maxKeysPerObj, maxElemsPerArr
+  maxKeysPerObj = keys : maxElemsPerArr = arrs
+  JSON_CheckSize{128}
+End Statement
+
+; Reset indices for a new parsing session
+Statement JSON_Init{}
+  SHARED jsonPos, jsonElemCount, jsonObjCount, jsonArrCount, jsonStrCount
+  jsonElemCount = 0 : jsonObjCount = 0 : jsonArrCount = 0 : jsonStrCount = 0
+  jsonError$ = ""
+  ; If Setup was never called, initialize with defaults
+  If currentMaxEidx = 0 Then JSON_CheckSize{128}
+End Statement
+
+; ---  HELPERS & UTILITIES ---
+
+; Adds a unique string to the dictionary and returns its index
+Function JSON_AddStr{s$}
+  SHARED jsonStrCount, jsonStrings$(), jsonError$
+  For i = 0 To jsonStrCount - 1
+    If jsonStrings$(i) = s$ Then Function Return i
+  Next
+  JSON_CheckSize{jsonStrCount}
+  jsonStrings$(jsonStrCount) = s$ : res = jsonStrCount : jsonStrCount + 1
+  Function Return res
+End Function
+
+; Formats float values to string, removing ".0" if integer
+Function$ FormatFloat{v.f}
+  If v - Int(v) = 0 Then Function Return Str$(Int(v))
+  Function Return Str$(v)
+End Function
+
+; Skips whitespace characters (space, tab, CR, LF)
+Statement JSON_SkipWS{t$}
+  SHARED jsonPos : l = Len(t$)
+  While jsonPos <= l
+    c = Asc(Mid$(t$, jsonPos, 1))
+    If c > 32 Then Statement Return
+    jsonPos + 1
+  Wend
+End Statement
+
+
+; Format boolean value 1/0 in human readable string
+Function$ FormatBool{v}
+  If v = 1
+   Function Return "true"
+  Else
+   Function Return "false"
+  End If
+End Function
+
+
+Function$ JSON_UnescapeStr{in$}
+  ; --- JSON String Unescaping (Optimized for 68k) ---
+  ; This function converts literal escape sequences (like \n or \")
+  ; back into real ASCII characters for internal program use.
+  
+  l = Len(in$)
+  If l = 0 Then Function Return ""
+  
+  out$ = ""
+  last_pos = 1
+  i = 1
+  
+  While i <= l
+    ; Look for the backslash escape character
+    If Asc(Mid$(in$, i, 1)) = 92 AND i < l
+      ; Append the clean block before the backslash
+      out$ + Mid$(in$, last_pos, i - last_pos)
+      
+      ; Check the character immediately after the backslash
+      next_c$ = Mid$(in$, i + 1, 1)
+      Select next_c$
+        Case Chr$(34) : out$ + Chr$(34) ; \" -> "
+        Case "\"      : out$ + "\"      ; \\ -> \
+        Case "n"      : out$ + Chr$(10) ; \n -> LF
+        Case "r"      : out$ + Chr$(13) ; \r -> CR
+        Case "t"      : out$ + Chr$(9)  ; \t -> TAB
+        Default       : out$ + next_c$  ; Unknown escape -> keep as is
+      End Select
+      
+      i + 2
+      last_pos = i
+    Else
+      i + 1
+    End If
+  Wend
+  
+  ; Append any remaining text
+  If last_pos <= l
+    out$ + Mid$(in$, last_pos, (l - last_pos) + 1)
+  End If
+  
+  Function Return out$
+End Function
+
+
+Function$ JSON_ParseStr{t$}
+  SHARED jsonPos, jsonError$
+  l = Len(t$)
+  jsonPos + 1 : start = jsonPos
+  
+  ; Scan until we find the closing quote, skipping escaped quotes \"
+  While jsonPos <= l
+    c = Asc(Mid$(t$, jsonPos, 1))
+    
+    ; If we find a backslash, skip it AND the next character 
+    ; (this handles \" without breaking the string prematurely)
+    If c = 92
+      jsonPos + 2
+    Else
+      ; If we find a double quote (34), it's the real end of the string
+      If c = 34
+        raw_str$ = Mid$(t$, start, jsonPos - start)
+        jsonPos + 1
+        ; Apply the Unescape logic to the extracted raw string
+        Function Return JSON_UnescapeStr{raw_str$}
+      End If
+      jsonPos + 1
+    End If
+  Wend
+  
+  jsonError$ = "Unterminated string starting at pos " + Str$(start)
+  Function Return ""
+End Function
+
+
+; ---  CORE PARSER ---
+
+; Recursive function to parse JSON elements
+Function JSON_ParseElem{t$, json_lev}
+  SHARED jsonPos, jsonElemCount, jsonObjCount, jsonArrCount, maxKeysPerObj, maxElemsPerArr, jsonError$
+  SHARED elemType(), elemStrIdx(), elemBool(), elemObjIdx(), elemArrIdx()
+  SHARED elemNumInt(), elemNumFloat(), objKeyIdx(), objValIdx(), objCount()
+  SHARED arrElemIdx(), arrCount()
+  
+  JSON_CheckSize{jsonElemCount}
+  eidx = jsonElemCount : jsonElemCount + 1
+  JSON_SkipWS{t$}
+  c$ = Mid$(t$, jsonPos, 1)
+
+  ; Case: String
+  If c$ = Chr$(34)
+    elemType(eidx) = #JSON_STR  : elemStrIdx(eidx) = JSON_AddStr{JSON_ParseStr{t$}}
+  Else
+    ; Case: Object
+    If c$ = "{"
+      elemType(eidx) = #JSON_OBJ : oidx = jsonObjCount : jsonObjCount + 1
+      objCount(oidx) = 0 : elemObjIdx(eidx) = oidx : jsonPos + 1
+      JSON_SkipWS{t$}
+      While Mid$(t$, jsonPos, 1) <> "}" AND jsonPos <= Len(t$)
+        k$ = JSON_ParseStr{t$} : JSON_SkipWS{t$}
+        If Mid$(t$, jsonPos, 1) = ":" Then jsonPos + 1
+        vidx = JSON_ParseElem{t$, json_lev + 1}
+        p = objCount(oidx)
+        If p < maxKeysPerObj
+          objKeyIdx(oidx, p) = JSON_AddStr{k$} : objValIdx(oidx, p) = vidx : objCount(oidx) + 1
+        Else
+          jsonError$ = "Object limit reached (maxKeysPerObj)"
+        End If
+        JSON_SkipWS{t$}
+        If Mid$(t$, jsonPos, 1) = "," Then jsonPos + 1
+        JSON_SkipWS{t$}
+      Wend
+      If Mid$(t$, jsonPos, 1) = "}" Then jsonPos + 1
+    Else
+      ; Case: Array
+      If c$ = "["
+        elemType(eidx) = #JSON_ARR : aidx = jsonArrCount : jsonArrCount + 1
+        arrCount(aidx) = 0 : elemArrIdx(eidx) = aidx : jsonPos + 1
+        JSON_SkipWS{t$}
+        While Mid$(t$, jsonPos, 1) <> "]" AND jsonPos <= Len(t$)
+          vidx = JSON_ParseElem{t$, json_lev + 1}
+          p = arrCount(aidx)
+          If p < maxElemsPerArr
+            arrElemIdx(aidx, p) = vidx : arrCount(aidx) + 1
+          Else
+            jsonError$ = "Array limit reached (maxElemsPerArr)"
+          End If
+          JSON_SkipWS{t$}
+          If Mid$(t$, jsonPos, 1) = "," Then jsonPos + 1
+          JSON_SkipWS{t$}
+        Wend
+        If Mid$(t$, jsonPos, 1) = "]" Then jsonPos + 1
+      Else
+        ; Case: Booleans
+        If c$ = "t" OR c$ = "f"
+          elemType(eidx) = #JSON_BOOL
+          If Mid$(t$, jsonPos, 1) = "t" Then elemBool(eidx) = 1 : jsonPos + 4 Else elemBool(eidx) = 0 : jsonPos + 5
+        Else
+          ; Case: Null
+          If c$ = "n"
+            elemType(eidx) = #JSON_NULL : jsonPos + 4
+          Else
+            ; Case: Numbers
+            elemType(eidx) = #JSON_NUM  : n$ = "" : l = Len(t$)
+            While jsonPos <= l
+              v = Asc(Mid$(t$, jsonPos, 1))
+              If (v >= 48 AND v <= 57) OR v = 46 OR v = 45 OR v = 101 OR v = 69
+                n$ + Chr$(v) : jsonPos + 1
+              Else
+                Goto num_f
+              End If
+            Wend
+            num_f:
+            If n$ = "" Then jsonError$ = "Invalid number format at pos " + Str$(jsonPos)
+            elemNumFloat(eidx) = Val(n$) : elemNumInt(eidx) = Int(Val(n$))
+          End If
+        End If
+      End If
+    End If
+  End If
+  Function Return eidx
+End Function
+
+; Main entry point to parse a JSON string
+Function JSON_Parse{t$}
+  SHARED jsonPos : JSON_Init{} : jsonPos = 1
+  Function Return JSON_ParseElem{t$, 0}
+End Function
+
+; ---  GETTERS & NAVIGATION ---
+
+; Returns element type: 0=Str, 1=Num, 2=Obj, 3=Arr, 4=Bool, 5=Null
+Function JSON_Type{idx}
+  SHARED elemType(), jsonElemCount, jsonError$
+  If idx >= 0 AND idx < jsonElemCount Then Function Return elemType(idx)
+  jsonError$ = "Type check: Index " + Str$(idx) + " out of bounds"
+  Function Return -1
+End Function
+
+; Finds a key within an object and returns the value index
+Function JSON_ObjFind{idx, k$}
+  SHARED elemObjIdx(), objKeyIdx(), objValIdx(), objCount(), jsonStrings$(), jsonError$
+  If idx < 0 OR JSON_Type{idx} <> 2
+    jsonError$ = "ObjFind: Index " + Str$(idx) + " is not an object"
+    Function Return -1
+  End If
+  oidx = elemObjIdx(idx)
+  For i = 0 To objCount(oidx) - 1
+    If jsonStrings$(objKeyIdx(oidx, i)) = k$ Then Function Return objValIdx(oidx, i)
+  Next
+  jsonError$ = "Key not found: " + k$
+  Function Return -1
+End Function
+
+; Resolves nested paths like "profile/user/email"
+Function JSON_Path{root_idx, path$}
+  SHARED jsonError$
+  current_idx = root_idx : remain$ = path$
+  While Len(remain$) > 0
+    slash = Instr(remain$, "/")
+    If slash > 0
+      key$ = Left$(remain$, slash - 1) : remain$ = Mid$(remain$, slash + 1, Len(remain$))
+    Else
+      key$ = remain$ : remain$ = ""
+    End If
+    current_idx = JSON_ObjFind{current_idx, key$}
+    If current_idx = -1 
+      jsonError$ = "Path broken at: " + key$
+      remain$ = ""
+    End If
+  Wend
+  Function Return current_idx
+End Function
+
+; Basic Getters
+Function$ JSON_String{idx}
+  SHARED elemType(), elemStrIdx(), jsonStrings$(), jsonError$
+  If idx >= 0 AND elemType(idx) = #JSON_STR Then Function Return jsonStrings$(elemStrIdx(idx))
+  jsonError$ = "String: Index " + Str$(idx) + " is not a string type"
+  Function Return ""
+End Function
+
+Function.f JSON_Float{idx}
+  SHARED elemType(), elemNumFloat(), jsonError$
+  If idx >= 0 AND elemType(idx) = #JSON_NUM Then Function Return elemNumFloat(idx)
+  jsonError$ = "Float: Index " + Str$(idx) + " is not a number type"
+  Function Return 0.0
+End Function
+
+Function JSON_Int{idx}
+  SHARED elemType(), elemNumInt(), jsonError$
+  If idx >= 0 AND elemType(idx) = #JSON_NUM Then Function Return elemNumInt(idx)
+  jsonError$ = "Int: Index " + Str$(idx) + " is not a number type"
+  Function Return 0
+End Function
+
+Function JSON_Bool{idx}
+  SHARED elemType(), elemBool(), jsonError$
+  If idx >= 0 AND elemType(idx) = #JSON_BOOL Then Function Return elemBool(idx)
+  jsonError$ = "Bool: Index " + Str$(idx) + " is not a boolean type"
+  Function Return 0
+End Function
+
+Function JSON_ArrLen{idx}
+  SHARED elemType(), elemArrIdx(), arrCount(), jsonError$
+  If idx >= 0 AND elemType(idx) = #JSON_ARR  Then Function Return arrCount(elemArrIdx(idx))
+  jsonError$ = "ArrLen: Index " + Str$(idx) + " is not an array"
+  Function Return 0
+End Function
+
+Function JSON_ArrGet{idx, p}
+  SHARED elemType(), elemArrIdx(), arrElemIdx(), arrCount(), jsonError$
+  If idx >= 0 AND elemType(idx) = #JSON_ARR
+    a = elemArrIdx(idx)
+    If p >= 0 AND p < arrCount(a) Then Function Return arrElemIdx(a, p)
+    jsonError$ = "ArrGet: Position " + Str$(p) + " out of bounds"
+  Else
+    jsonError$ = "ArrGet: Index " + Str$(idx) + " is not an array"
+  End If
+  Function Return -1
+End Function
+
+
+; Searches inside a JSON Array of Objects
+Function JSON_FindInArray{arr_idx, key$, value$}
+  SHARED elemArrIdx(), arrElemIdx(), arrCount(), jsonError$
+  If JSON_Type{arr_idx} <> 3 
+    jsonError$ = "FindInArray: Index " + Str$(arr_idx) + " is not an array"
+    Function Return -1
+  End If
+  aidx = elemArrIdx(arr_idx) : num_elements = arrCount(aidx)
+  For i = 0 To num_elements - 1
+    obj_idx = arrElemIdx(aidx, i)
+    If JSON_Type{obj_idx} = 2
+      val_idx = JSON_Path{obj_idx, key$}
+      If val_idx >= 0
+        If JSON_String{val_idx} = value$
+          Function Return obj_idx 
+        End If
+      End If
+    End If
+  Next
+  jsonError$ = "Value '" + value$ + "' not found in array"
+  Function Return -1
+End Function
+
+
+; Returns the name of the Key at a specific position in an Object
+Function$ JSON_ObjKey{idx, pos}
+  SHARED elemObjIdx(), objKeyIdx(), jsonStrings$(), objCount(), jsonError$
+  If JSON_Type{idx} <> 2 Then jsonError$ = "ObjKey: Not an object" : Function Return ""
+  o = elemObjIdx(idx)
+  If pos < 0 OR pos >= objCount(o) Then jsonError$ = "ObjKey: Position out of bounds" : Function Return ""
+  Function Return jsonStrings$(objKeyIdx(o, pos))
+End Function
+
+; Returns the Index of the Value at a specific position in an Object
+Function JSON_ObjVal{idx, pos}
+  SHARED elemObjIdx(), objValIdx(), objCount(), jsonError$
+  If JSON_Type{idx} <> 2 Then jsonError$ = "ObjVal: Not an object" : Function Return -1
+  o = elemObjIdx(idx)
+  If pos < 0 OR pos >= objCount(o) Then jsonError$ = "ObjVal: Position out of bounds" : Function Return -1
+  Function Return objValIdx(o, pos)
+End Function
+
+; Returns the number of elements in an Array or keys in an Object
+Function JSON_Count{idx}
+  SHARED elemType(), elemObjIdx(), elemArrIdx(), objCount(), arrCount(), jsonError$
+  t = elemType(idx)
+  Select t
+    Case 2 ; Object
+      o = elemObjIdx(idx)
+      Function Return objCount(o)
+    Case 3 ; Array
+      a = elemArrIdx(idx)
+      Function Return arrCount(a)
+    Default
+      jsonError$ = "Count: Index is not a container"
+  End Select
+  Function Return -1
+End Function
+
+
+Function JSON_DeleteKey{obj_idx, key$}
+  ; Use the exact names from your v4.9 SHARED declarations
+  SHARED elemObjIdx(), objKeyIdx(), objValIdx(), objCount(), jsonStrings$(), jsonError$
+  
+  If JSON_Type{obj_idx} <> 2
+    jsonError$ = "DeleteKey: Index is not an Object" : Function Return -1
+  End If
+  
+  found = -1 : oidx = elemObjIdx(obj_idx) : count = objCount(oidx)
+  
+  ; Find the key position
+  For i = 0 To count - 1
+    If jsonStrings$(objKeyIdx(oidx, i)) = key$
+      found = i : i = count
+    End If
+  Next
+  
+  If found >= 0
+    ; Shift elements back to fill the gap (The "Compact" logic)
+    For i = found To count - 2
+      objKeyIdx(oidx, i) = objKeyIdx(oidx, i + 1)
+      objValIdx(oidx, i) = objValIdx(oidx, i + 1)
+    Next
+    ; Decrease the actual counter of keys in this object
+    objCount(oidx) = count - 1
+    Function Return 1
+  Else
+    jsonError$ = "Key not found: " + key$
+    Function Return 0
+  End If
+End Function
+
+Function JSON_DeleteElement{arr_idx, slot}
+  ; Use the exact names from your v4.9 SHARED declarations
+  SHARED arrCount(), arrElemIdx(), elemArrIdx(), jsonError$
+  
+  If JSON_Type{arr_idx} <> 3
+    jsonError$ = "DeleteElement: Index is not an Array" : Function Return -1
+  End If
+  
+  aidx = elemArrIdx(arr_idx) : count = arrCount(aidx)
+  
+  If slot < 0 OR slot >= count
+    jsonError$ = "DeleteElement: Index out of bounds" : Function Return -1
+  End If
+  
+  ; Shift elements back to fill the gap
+  For i = slot To count - 2
+    arrElemIdx(aidx, i) = arrElemIdx(aidx, i + 1)
+  Next
+  
+  ; Decrease the actual counter of elements in this array
+  arrCount(aidx) = count - 1
+  Function Return 1
+End Function
+
+; ---  SERIALIZATION & EDITING ---
+
+; Helper: Re-adds backslashes to strings for valid JSON output
+Function$ JSON_EscapeStr{in$}
+  ; --- JSON String Escaping (Optimized for 68k) ---
+  ; This function protects special characters to prevent
+  ; corrupted JSON files on disk.
+  
+  l = Len(in$)
+  If l = 0 Then Function Return ""
+  
+  out$ = ""
+  last_pos = 1
+  
+  For i = 1 To l
+    ; Get ASCII code of current character for faster comparison
+    c = Asc(Mid$(in$, i, 1))
+    esc$ = ""
+    
+    ; Check for characters that require escaping
+    Select c
+      Case 34 : esc$ = "\" + Chr$(34) ; Double Quote (") -> \"
+      Case 92 : esc$ = "\\"           ; Backslash (\) -> \\
+      Case 10 : esc$ = "\n"           ; Line Feed -> \n
+      Case 13 : esc$ = "\r"           ; Carriage Return -> \r
+      Case 9  : esc$ = "\t"           ; Horizontal Tab -> \t
+    End Select
+    
+    ; If an escape sequence was triggered
+    If esc$ <> ""
+      ; Append the clean block of text found so far + the escape sequence
+      out$ + Mid$(in$, last_pos, i - last_pos) + esc$
+      ; Move the marker past the escaped character
+      last_pos = i + 1
+    End If
+  Next
+  
+  ; Append any remaining "clean" trailing text
+  If last_pos <= l
+    out$ + Mid$(in$, last_pos, (l - last_pos) + 1)
+  End If
+  
+  Function Return out$
+End Function
+
+
+; Converts memory structures back into JSON strings (Pretty-Print support)
+Function$ JSON_Serialize{idx, level, pretty}
+  SHARED elemType(), elemStrIdx(), elemBool(), elemObjIdx(), elemArrIdx(), elemNumFloat(), jsonError$, jsonElemCount
+  SHARED objKeyIdx(), objValIdx(), objCount(), arrElemIdx(), arrCount(), jsonStrings$()
+  
+  If idx < 0 OR idx >= jsonElemCount Then jsonError$ = "Serialize: Invalid Index" : Function Return ""
+  
+  t = elemType(idx) : res$ = "" : pad$ = "" : nl$ = "" : sp$ = "" : padNext$ = ""
+  
+  If pretty = 1
+    nl$ = Chr$(10) : sp$ = " "
+    For i = 0 To level - 1 : pad$ + "  " : Next
+    padNext$ = pad$ + "  "
+  End If
+  
+  If t = 0 
+    res$ = Chr$(34) + JSON_EscapeStr{jsonStrings$(elemStrIdx(idx))} + Chr$(34)
+  End If
+  
+  If t = 1 Then res$ = FormatFloat{elemNumFloat(idx)}
+  
+  If t = 2
+    res$ = "{" + nl$ : o = elemObjIdx(idx) : num = objCount(o)
+    For i = 0 To num - 1
+      key$ = JSON_EscapeStr{jsonStrings$(objKeyIdx(o, i))}
+      res$ + padNext$ + Chr$(34) + key$ + Chr$(34) + ":" + sp$
+      res$ + JSON_Serialize{objValIdx(o, i), level + 1, pretty}
+      If i < num - 1 Then res$ + ","
+      res$ + nl$
+    Next
+    res$ + pad$ + "}"
+  End If
+  
+  If t = 3
+    res$ = "[" + nl$ : a = elemArrIdx(idx) : num = arrCount(a)
+    For i = 0 To num - 1
+      res$ + padNext$ + JSON_Serialize{arrElemIdx(a, i), level + 1, pretty}
+      If i < num - 1 Then res$ + ","
+      res$ + nl$
+    Next
+    res$ + pad$ + "]"
+  End If
+  
+  If t = 4 Then If elemBool(idx) = 1 Then res$ = "true" Else res$ = "false"
+  If t = 5 Then res$ = "null"
+  
+  Function Return res$
+End Function
+
+; Edit existing elements
+Statement JSON_SetString{idx, new_val$}
+  SHARED elemType(), elemStrIdx(), jsonError$, jsonElemCount
+  If idx >= 0 AND idx < jsonElemCount AND elemType(idx) = #JSON_STR
+    elemStrIdx(idx) = JSON_AddStr{new_val$}
+  Else
+    jsonError$ = "SetString: Invalid index or type mismatch"
+  End If
+End Statement
+
+Statement JSON_SetInt{idx, new_val}
+  SHARED elemType(), elemNumInt(), elemNumFloat(), jsonError$, jsonElemCount
+  If idx >= 0 AND idx < jsonElemCount AND elemType(idx) = #JSON_NUM
+    elemNumInt(idx) = new_val : elemNumFloat(idx) = new_val
+  Else
+    jsonError$ = "SetInt: Invalid index or type mismatch"
+  End If
+End Statement
+
+Statement JSON_SetBool{idx, new_val}
+  SHARED elemType(), elemBool(), jsonError$, jsonElemCount
+  If idx >= 0 AND idx < jsonElemCount AND elemType(idx) = #JSON_BOOL
+    If new_val > 0 Then elemBool(idx) = 1 Else elemBool(idx) = 0
+  Else
+    jsonError$ = "SetBool: Invalid index or type mismatch"
+  End If
+End Statement
+
+
+; Update an existing Number element with a Float value
+Statement JSON_SetFloat{idx, new_val.f}
+  SHARED elemType(), elemNumFloat(), elemNumInt(), jsonError$, jsonElemCount
+  If idx < 0 OR idx >= jsonElemCount
+    jsonError$ = "SetFloat: Index " + Str$(idx) + " Out of Bounds"
+    Statement Return
+  End If
+  If elemType(idx) = #JSON_NUM
+    elemNumFloat(idx) = new_val
+    elemNumInt(idx)   = Int(new_val)
+  Else
+    jsonError$ = "SetFloat: Element " + Str$(idx) + " is not a Number type"
+  End If
+End Statement
+
+; --- Change an existing element into a NULL type ---
+Statement JSON_SetNull{idx}
+  SHARED elemType(), jsonError$, jsonElemCount
+  If idx >= 0 AND idx < jsonElemCount
+    elemType(idx) = #JSON_NULL
+  Else
+    jsonError$ = "SetNull: Index Out of Bounds"
+  End If
+End Statement
+
+
+; ---  CREATION ---
+
+Function JSON_NewObject{}
+  SHARED jsonElemCount, jsonObjCount, elemType(), elemObjIdx(), objCount()
+  JSON_CheckSize{jsonElemCount}
+  eidx = jsonElemCount : jsonElemCount + 1
+  oidx = jsonObjCount : jsonObjCount + 1
+  elemType(eidx) = #JSON_OBJ : elemObjIdx(eidx) = oidx : objCount(oidx) = 0
+  Function Return eidx
+End Function
+
+Function JSON_NewArray{}
+  SHARED jsonElemCount, jsonArrCount, elemType(), elemArrIdx(), arrCount()
+  JSON_CheckSize{jsonElemCount}
+  eidx = jsonElemCount : jsonElemCount + 1
+  aidx = jsonArrCount : jsonArrCount + 1
+  elemType(eidx) = #JSON_ARR : elemArrIdx(eidx) = aidx : arrCount(aidx) = 0
+  Function Return eidx
+End Function
+
+Statement JSON_AddPair{obj_idx, key$, val_idx}
+  SHARED elemObjIdx(), objKeyIdx(), objValIdx(), objCount(), maxKeysPerObj, jsonError$
+  If JSON_Type{obj_idx} = 2
+    oidx = elemObjIdx(obj_idx) : p = objCount(oidx)
+    If p < maxKeysPerObj
+      objKeyIdx(oidx, p) = JSON_AddStr{key$} : objValIdx(oidx, p) = val_idx : objCount(oidx) + 1
+    Else
+      jsonError$ = "AddPair: Object key limit reached"
+    End If
+  Else
+    jsonError$ = "AddPair: Source index is not an object"
+  End If
+End Statement
+
+Function JSON_NewString{val$}
+  SHARED jsonElemCount, elemType(), elemStrIdx()
+  JSON_CheckSize{jsonElemCount}
+  eidx = jsonElemCount : jsonElemCount + 1
+  elemType(eidx) = #JSON_STR : elemStrIdx(eidx) = JSON_AddStr{val$}
+  Function Return eidx
+End Function
+
+Function JSON_NewInt{val}
+  SHARED jsonElemCount, elemType(), elemNumInt(), elemNumFloat()
+  JSON_CheckSize{jsonElemCount}
+  eidx = jsonElemCount : jsonElemCount + 1
+  elemType(eidx) = #JSON_NUM : elemNumInt(eidx) = val : elemNumFloat(eidx) = val
+  Function Return eidx
+End Function
+
+Function JSON_NewFloat{val.f}
+  SHARED jsonElemCount, elemType(), elemNumInt(), elemNumFloat()
+  JSON_CheckSize{jsonElemCount}
+  eidx = jsonElemCount : jsonElemCount + 1
+  elemType(eidx) = #JSON_NUM
+  elemNumFloat(eidx) = val
+  elemNumInt(eidx) = Int(val)
+  Function Return eidx
+End Function
+
+Statement JSON_ArrAdd{arr_idx, val_idx}
+  SHARED elemArrIdx(), arrElemIdx(), arrCount(), maxElemsPerArr, jsonError$
+  If JSON_Type{arr_idx} = 3
+    aidx = elemArrIdx(arr_idx) : p = arrCount(aidx)
+    If p < maxElemsPerArr
+      arrElemIdx(aidx, p) = val_idx : arrCount(aidx) + 1
+    Else
+      jsonError$ = "ArrAdd: Array element limit reached"
+    End If
+  Else
+    jsonError$ = "ArrAdd: Source index is not an array"
+  End If
+End Statement
+
+Function JSON_NewBool{val}
+  SHARED jsonElemCount, elemType(), elemBool()
+  JSON_CheckSize{jsonElemCount}
+  eidx = jsonElemCount : jsonElemCount + 1
+  elemType(eidx) = #JSON_BOOL
+  If val > 0 Then elemBool(eidx) = 1 Else elemBool(eidx) = 0
+  Function Return eidx
+End Function
+
+Function JSON_NewNull{}
+  SHARED jsonElemCount, elemType()
+  JSON_CheckSize{jsonElemCount}
+  eidx = jsonElemCount : jsonElemCount + 1
+  elemType(eidx) = #JSON_NULL
+  Function Return eidx
+End Function
+
+Function JSON_LoadFile{filename$}
+  SHARED jsonError$
+  If FileSize(filename$) <= 0
+    jsonError$ = "File not found or empty: " + filename$
+    Function Return -1
+  End If
+  If OpenFile(0, filename$)
+    l = FileSize(filename$)
+    t$ = SPACE$(l)
+    ReadMem 0, &t$, l
+    CloseFile 0
+    res = JSON_Parse{t$}
+    Function Return res
+  Else
+    jsonError$ = "Could not open file: " + filename$
+    Function Return -1
+  End If
+End Function
+
+
+Function JSON_SaveFile{idx, filename$, pretty}
+  SHARED jsonError$
+  t$ = JSON_Serialize{idx, 0, pretty}
+  If t$ = ""
+    jsonError$ = "SaveFile: Failed to serialize JSON"
+    Function Return 0
+  End If
+  If WriteFile(0, filename$)
+    WriteMem 0, &t$, Len(t$)
+    CloseFile 0
+    Function Return 1 
+  Else
+    jsonError$ = "SaveFile: Could not write to " + filename$
+    Function Return 0 
+  End If
+End Function
+
+; --- ERROR HANDLING --- 
+
+; --- Centralized Error Reporting Utility ---
+Function$ JSON_ShowError{}
+  SHARED jsonError$
+  result$="" 
+  If jsonError$ <> ""
+    result$ = jsonError$
+    jsonError$ = ""
+    Function Return result$
+  End If
+End Function
+
+
+; ---  GARBAGE COLLECTION ---
+
+Statement JSON_Clear{}
+  SHARED jsonElemCount, jsonObjCount, jsonArrCount, jsonStrCount, jsonError$
+  jsonElemCount = 0 : jsonObjCount = 0 : jsonArrCount = 0 : jsonStrCount = 0
+  jsonError$ = ""
+End Statement
+
+Statement JSON_Free{}
+  SHARED currentMaxEidx, jsonElemCount, jsonObjCount, jsonArrCount, jsonStrCount
+  SHARED elemType(), elemStrIdx(), elemBool(), elemObjIdx(), elemArrIdx()
+  SHARED elemNumInt(), elemNumFloat(), objKeyIdx(), objValIdx(), objCount()
+  SHARED arrElemIdx(), arrCount(), jsonStrings$()
+
+  jsonElemCount = 0 : jsonObjCount = 0 : jsonArrCount = 0 : jsonStrCount = 0
+  currentMaxEidx = 0
+
+  Dim elemType(0), elemStrIdx(0), elemBool(0), elemObjIdx(0), elemArrIdx(0)
+  Dim elemNumInt(0), elemNumFloat(0), objCount(0), arrCount(0), jsonStrings$(0)
+  Dim objKeyIdx(0, 0), objValIdx(0, 0), arrElemIdx(0, 0)
+End Statement

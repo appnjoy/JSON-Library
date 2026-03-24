@@ -1,0 +1,140 @@
+JSON LIBRARY V1.0 - TECHNICAL DOCUMENTATION
+
+Developer: Carmelo Maiolino
+Release Date: March 2026
+Target: AmigaOS 3.x / Amiblitz 3 (68k)
+Blog: https://cmaiolino.wordpress.com/
+Repository: https://github.com/appnjoy/JSON-Library
+
+-------------------------------------------------------------------------------
+1. CORE ARCHITECTURE: THE STATIC-WIDTH ARRAY LOGIC
+-------------------------------------------------------------------------------
+Unlike modern high-level languages, this library uses parallel arrays for
+maximum speed on Motorola 68000 CPUs. To remain efficient, it uses a fixed
+"width" for containers (Objects and Arrays). This is controlled by two
+global constraints:
+
+maxKeysPerObj: The maximum number of key:value pairs a single { } object
+can hold.
+
+maxElemsPerArr: The maximum number of items a single [ ] array can hold.
+
+Every time the library expands its memory (JSON_CheckSize), it allocates 2D
+matrices using these values. High values provide more flexibility but
+consume significantly more Chip RAM or Fast RAM.
+
+-------------------------------------------------------------------------------
+2. HARDWARE PROFILES & MEMORY OPTIMIZATION
+-------------------------------------------------------------------------------
+Choose your JSON_Setup parameters based on your target Amiga configuration:
+
+PROFILE: LOW-END (Amiga 500 / 600 - 1MB RAM)
+Recommended: JSON_Setup{16, 32}
+Memory Footprint: ~45KB
+Usage: Best for simple config files or small game saves.
+
+PROFILE: BALANCED (Amiga 1200 - 2MB RAM + 4MB FAST)
+Recommended: JSON_Setup{32, 64}
+Memory Footprint: ~90KB
+Usage: Standard for most applications. Handles typical API responses.
+
+PROFILE: HIGH-END (Amiga 4000 / Vampire / PiStorm - 32MB+ FAST RAM)
+Recommended: JSON_Setup{128, 256}
+Memory Footprint: ~400KB+
+Usage: For complex data processing or large databases.
+
+-------------------------------------------------------------------------------
+3. FUNCTION REFERENCE
+-------------------------------------------------------------------------------
+
+[INITIALIZATION & MEMORY]
+
+JSON_Setup{keys, elements}   : Sets global width constraints. Call once.
+JSON_Clear{}                 : Soft reset. Resets counters to reuse memory.
+JSON_Free{}                  : Hard reset. Releases all arrays from RAM.
+
+[PARSING & FILE I/O]
+
+JSON_Parse{string$}          : Parses a raw JSON string. Returns Root ID.
+JSON_LoadFile{filename$}     : Reads and parses a file. Returns Root ID.
+JSON_SaveFile{id, file$, p}  : Serializes and saves to disk (p=1 for Pretty).
+
+[DATA ACCESS (NAVIGATION & GETTERS)]
+
+JSON_Path{id, path$}         : Returns ID of a nested element (e.g. "a/b/c").
+JSON_ObjFind{id, key$}       : Searches for a key within an object. Returns ID.
+JSON_String${id}             : Returns the string value (Unescaped/Clean).
+JSON_Int{id}                 : Returns the integer value.
+JSON_Float.f{id}             : Returns the float value.
+JSON_Bool{id}                : Returns 1 (True) or 0 (False).
+JSON_Type{id}                : Returns Type ID (0:Str, 1:Num, 2:Obj, 3:Arr...).
+
+-------------------------------------------------------------------------------
+4. CREATION & MANIPULATION
+-------------------------------------------------------------------------------
+
+[CONSTRUCTORS (NEW)]
+
+JSON_NewObject{}             : Creates a new empty { }.
+JSON_NewArray{}              : Creates a new empty [ ].
+JSON_NewString{val$}         : Creates a new string element.
+JSON_NewInt{val}             : Creates a new integer element.
+JSON_NewFloat{val.f}         : Creates a new float element.
+JSON_NewBool{val}            : Creates a new boolean element.
+JSON_NewNull{}               : Creates a new null element.
+
+[STRUCTURE BUILDING]
+
+JSON_AddPair{obj, key$, val} : Adds a key/value pair to an object.
+JSON_ArrAdd{arr, val}        : Appends an element to an array.
+
+[EDITING (UPDATING VALUES)]
+
+JSON_SetString{id, val$}     : Updates an existing string.
+JSON_SetInt{id, val}         : Updates an existing number (Integer).
+JSON_SetFloat{id, val.f}     : Updates an existing number (Float).
+JSON_SetBool{id, val}        : Updates an existing boolean.
+JSON_SetNull{id}             : Converts an existing element to null.
+
+[REMOVAL]
+
+JSON_DeleteKey{obj, key$}    : Removes a key and compacts memory.
+JSON_DeleteElement{arr, idx} : Removes an array item and shifts elements.
+
+-------------------------------------------------------------------------------
+5. FORMATTING & HELPERS
+-------------------------------------------------------------------------------
+
+[VALUE FORMATTING]
+
+FormatFloat{v.f}             : Returns string; trims ".0" if value is integer.
+FormatBool{v}                : Returns "true" if v=1, else returns "false".
+
+-------------------------------------------------------------------------------
+6. ERROR HANDLING
+-------------------------------------------------------------------------------
+
+jsonError$                   : Global string containing last error description.
+JSON_ShowError{}             : Displays the last error that occurred
+
+-------------------------------------------------------------------------------
+7. STRING ROBUSTNESS: ESCAPING & UNESCAPING
+-------------------------------------------------------------------------------
+
+[PARSING (UNESCAPE)]
+
+During JSON_Parse or JSON_LoadFile, the library automatically removes JSON 
+formatting escapes (JSON_UnescapeStr).
+- \" becomes "
+- \\ becomes \
+- \n becomes ASCII 10 (Line Feed)
+- \t becomes ASCII 09 (Tab)
+Strings retrieved via JSON_String$ are "Ready-to-Print" in memory.
+
+[SAVING (ESCAPE)]
+
+During JSON_SaveFile or JSON_Serialize, the library automatically restores 
+JSON compliance (JSON_EscapeStr).
+This ensures that special characters do not break the JSON structure on 
+disk, making the files compatible with non-Amiga systems (Windows/Linux/Web).
+-------------------------------------------------------------------------------

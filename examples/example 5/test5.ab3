@@ -1,0 +1,161 @@
+; XTRA
+; Embedded .xtra Header
+; 
+; General Info
+; -------------------------------------------------------
+; ExePath         = ""
+; ExeFile         = ""
+; CreateIcon      = 0
+; Residents       = ""
+; 
+; Compiler
+; -------------------------------------------------------
+; StringBuffer    = 10240
+; MakeSmallest    = 0
+; FuncOptimize    = 0
+; Version         = 0.0.0
+; NumberOfBuilds  = 41
+; 
+; Debugger
+; -------------------------------------------------------
+; CliArgs         = ""
+; StackSize       = 32768
+; RuntimeDebug    = 1
+; DebugInfo       = 0
+; CreateDbgFile   = 0
+; OverflowCheck   = 1
+; AssemblerCheck  = 0
+; InterruptCheck  = 1
+; AutoRun         = 1
+; 
+; Editor
+; -------------------------------------------------------
+; CursorLine      = 5
+; CursorColumn    = 18
+; LabelSearch     = ""
+; LabelRemark     = 0
+; LabelAll        = 0
+; LabelCase       = 0
+; LabelPosition   = 0
+; 
+; Blitz Objects
+; -------------------------------------------------------
+; Max File        = 5
+; Max GadgetList  = 5
+; Max Shape       = 100
+; Max Bank        = 5
+; Max MenuList    = 5
+; Max GTList      = 20
+; Max BitMap      = 10
+; Max Screen      = 5
+; Max IntuiFont   = 5
+; Max Window      = 20
+; Max Palette     = 32
+; Max BlitzFont   = 4
+; Max IconInfo    = 1
+; Max MUIObject   = 50
+; Max AsyncReq    = 4
+; Max Req-Lib     = 5
+; Max GTMenuList  = 5
+; Max Console     = 5
+; Max TCPSock     = 5
+; Max Tape        = 5
+; Max TagList     = 5
+; Max Database    = 16
+; Max Sound       = 10
+; Max MedModule   = 8
+; Max Buffer      = 10
+; Max Queue       = 10
+; Max Sprite      = 20
+; Max Module      = 5
+; Max Slice       = 10
+; Max Page        = 4
+; Max CopList     = 10
+; Max PTModule    = 5
+; Max Anim        = 10
+; Max NChunky     = 50
+; Max Chunky      = 20
+; Max Stencil     = 5
+; Max XBSound     = 10
+; /XTRA
+
+INCLUDE "//library/JSON_Lib_v1.0.ab3"
+
+NPrint ""
+NPrint "-------------   EXAMPLE 5  -------------"
+NPrint ""
+NPrint " JSON Library V1.0, by Carmelo Maiolino "
+NPrint ""
+NPrint " TEST: JSON Creation with nested type   "
+NPrint "----------------------------------------"
+NPrint ""
+
+; Setup with defined limits (16 keys, 32 array elements)
+JSON_Setup{16, 32}
+JSON_Clear{}
+
+; Create Root Object: {}
+root = JSON_NewObject{}
+If root < 0 Then NPrint "ROOT ERR: ", JSON_ShowError{} : End
+
+; Add Integer (RAM)
+val_ram = JSON_NewInt{128}
+JSON_AddPair{root, "ram_total_mb", val_ram}
+If jsonError$ <> "" Then NPrint "RAM PAIR ERR: ", JSON_ShowError{} 
+
+; Create NESTED OBJECT (Hardware)
+hw_obj = JSON_NewObject{}
+JSON_AddPair{hw_obj, "cpu", JSON_NewString{"68040"}}
+JSON_AddPair{hw_obj, "mhz", JSON_NewFloat{33.3}}
+If jsonError$ <> "" Then NPrint "HW OBJS ERR: ", JSON_ShowError{} 
+
+; Create NESTED ARRAY
+rev_arr = JSON_NewArray{}
+JSON_ArrAdd{rev_arr, JSON_NewString{"Rev A"}}
+JSON_ArrAdd{rev_arr, JSON_NewString{"Rev B"}}
+JSON_ArrAdd{rev_arr, JSON_NewString{"Rev C"}}
+If jsonError$ <> "" Then NPrint "ARRAY BUILD ERR: ", JSON_ShowError{} 
+
+; Adding the array to the hardware object
+JSON_AddPair{hw_obj, "revisions", rev_arr}
+If jsonError$ <> "" Then NPrint "ARRAY PAIR ERR: ", JSON_ShowError{} 
+
+; Adding Boolean and Null to the Root
+JSON_AddPair{root, "is_expanded", JSON_NewBool{1}}      ; true
+JSON_AddPair{root, "last_error",  JSON_NewNull{}}       ; null
+If jsonError$ <> "" Then NPrint "BOOL/NULL ERR: ", JSON_ShowError{} 
+
+; Final Assembly: Hardware -> Root
+JSON_AddPair{root, "hardware_info", hw_obj}
+If jsonError$ <> "" Then NPrint "FINAL ASSY ERR: ", JSON_ShowError{} 
+
+NPrint "Ultimate structure built successfully."
+NPrint "---------------------------------------"
+
+; Serialization and Preview
+; If the structure is too deep or corrupted, Serialize will warn us
+final_json$ = JSON_Serialize{root, 0, 1}
+If final_json$ <> ""
+  NPrint "SERIALIZED OUTPUT:"
+  NPrint final_json$
+Else
+  NPrint "SERIALIZE ERR: ", JSON_ShowError{} 
+End If
+
+; Save to disk
+If JSON_SaveFile{root, "ultimate_test.json", 1}
+  NPrint "---------------------------------------"
+  NPrint "SUCCESS: Saved to 'ultimate_test.json'"
+Else
+  NPrint "---------------------------------------"
+  NPrint "SAVE ERROR: ", JSON_ShowError{} 
+End If
+
+NPrint ""
+NPrint "---------------------------------------"
+NPrint "Test finished. Press LMB to exit."
+MouseWait
+
+; Release Amiga Memory 
+JSON_Free{}
+End

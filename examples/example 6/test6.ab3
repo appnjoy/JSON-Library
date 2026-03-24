@@ -1,0 +1,174 @@
+; XTRA
+; Embedded .xtra Header
+; 
+; General Info
+; -------------------------------------------------------
+; ExePath         = ""
+; ExeFile         = ""
+; CreateIcon      = 0
+; Residents       = ""
+; 
+; Compiler
+; -------------------------------------------------------
+; StringBuffer    = 10240
+; MakeSmallest    = 0
+; FuncOptimize    = 0
+; Version         = 0.0.0
+; NumberOfBuilds  = 38
+; 
+; Debugger
+; -------------------------------------------------------
+; CliArgs         = ""
+; StackSize       = 32768
+; RuntimeDebug    = 1
+; DebugInfo       = 0
+; CreateDbgFile   = 0
+; OverflowCheck   = 1
+; AssemblerCheck  = 0
+; InterruptCheck  = 1
+; AutoRun         = 1
+; 
+; Editor
+; -------------------------------------------------------
+; CursorLine      = 5
+; CursorColumn    = 18
+; LabelSearch     = ""
+; LabelRemark     = 0
+; LabelAll        = 0
+; LabelCase       = 0
+; LabelPosition   = 0
+; 
+; Blitz Objects
+; -------------------------------------------------------
+; Max File        = 5
+; Max GadgetList  = 5
+; Max Shape       = 100
+; Max Bank        = 5
+; Max MenuList    = 5
+; Max GTList      = 20
+; Max BitMap      = 10
+; Max Screen      = 5
+; Max IntuiFont   = 5
+; Max Window      = 20
+; Max Palette     = 32
+; Max BlitzFont   = 4
+; Max IconInfo    = 1
+; Max MUIObject   = 50
+; Max AsyncReq    = 4
+; Max Req-Lib     = 5
+; Max GTMenuList  = 5
+; Max Console     = 5
+; Max TCPSock     = 5
+; Max Tape        = 5
+; Max TagList     = 5
+; Max Database    = 16
+; Max Sound       = 10
+; Max MedModule   = 8
+; Max Buffer      = 10
+; Max Queue       = 10
+; Max Sprite      = 20
+; Max Module      = 5
+; Max Slice       = 10
+; Max Page        = 4
+; Max CopList     = 10
+; Max PTModule    = 5
+; Max Anim        = 10
+; Max NChunky     = 50
+; Max Chunky      = 20
+; Max Stencil     = 5
+; Max XBSound     = 10
+; /XTRA
+
+INCLUDE "//library/JSON_Lib_v1.0.ab3"
+
+NPrint ""
+NPrint "-------------   EXAMPLE 6  -------------"
+NPrint ""
+NPrint " JSON Library V1.0, by Carmelo Maiolino "
+NPrint ""
+NPrint " TEST: JSON Search item in array        "
+NPrint "----------------------------------------"
+NPrint ""
+
+; Setup static dimensions
+JSON_Setup{16, 32}
+JSON_Clear{}
+
+; Build a small Database in memory
+root = JSON_NewObject{}
+If root < 0 Then NPrint "ROOT ERR: ", JSON_ShowError{} : End
+
+users_arr = JSON_NewArray{}
+If users_arr < 0 Then NPrint "ARRAY ERR: ", JSON_ShowError{} : End
+
+; User 1
+u1 = JSON_NewObject{}
+JSON_AddPair{u1, "name", JSON_NewString{"Rexx"}}
+JSON_AddPair{u1, "id",   JSON_NewInt{101}}
+JSON_ArrAdd{users_arr, u1}
+If jsonError$ <> "" Then NPrint "U1 BUILD ERR: ", JSON_ShowError{} 
+
+; User 2
+u2 = JSON_NewObject{}
+JSON_AddPair{u2, "name", JSON_NewString{"AmigaUser77"}}
+JSON_AddPair{u2, "id",   JSON_NewInt{500}}
+JSON_ArrAdd{users_arr, u2}
+If jsonError$ <> "" Then NPrint "U2 BUILD ERR: ", JSON_ShowError{} 
+
+; User 3
+u3 = JSON_NewObject{}
+JSON_AddPair{u3, "name", JSON_NewString{"Spot"}}
+JSON_AddPair{u3, "id",   JSON_NewInt{202}}
+JSON_ArrAdd{users_arr, u3}
+If jsonError$ <> "" Then NPrint "U3 BUILD ERR: ", JSON_ShowError{} 
+
+; Attach the array to the root
+JSON_AddPair{root, "users", users_arr}
+If jsonError$ <> "" Then NPrint "ROOT ASSY ERR: ", JSON_ShowError{} 
+
+; VISUALIZE THE STRUCTURE (Pretty Print)
+NPrint "CURRENT JSON STRUCTURE:"
+NPrint "---------------------------------------"
+full_json$ = JSON_Serialize{root, 0, 1}
+If full_json$ <> ""
+  NPrint full_json$
+Else
+  NPrint "SERIALIZE ERR: ", JSON_ShowError{} 
+End If
+NPrint "---------------------------------------"
+
+; THE SEARCH LOGIC
+search_name$ = "AmigaUser77"
+NPrint "Searching for '", search_name$, "'..."
+
+; Search for the object within 'users_arr' where "name" matches
+found_obj = JSON_FindInArray{users_arr, "name", search_name$}
+
+If found_obj >= 0
+  ; Success! Now extract the ID from the found object
+  id_idx = JSON_Path{found_obj, "id"}
+  
+  If id_idx >= 0
+    NPrint "MATCH FOUND!"
+    NPrint "User Name : ", search_name$
+    NPrint "User ID   : ", JSON_Int{id_idx}
+  Else
+    NPrint "PATH ERR (id): ", JSON_ShowError{} 
+  End If
+Else
+  ; If found_obj is -1, check if it is an error or simply "not found"
+  If jsonError$ <> ""
+    NPrint "SEARCH ERROR: ", JSON_ShowError{} 
+  Else
+    NPrint "No match found for: ", search_name$
+  End If
+End If
+
+NPrint ""
+NPrint "---------------------------------------"
+NPrint "Test finished. Press LMB to exit."
+MouseWait
+
+; Release Amiga Memory 
+JSON_Free{}
+End
